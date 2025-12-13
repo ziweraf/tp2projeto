@@ -1,150 +1,132 @@
 import React, { useState, useEffect } from "react";
-import FormularioPsicologo from "./componentes/FormularioPsicologo";
-import PerfilPsicologo from "./componentes/PerfilPsicologo";
-import AgendamentoConsulta from "./componentes/AgendamentoConsulta";
+import { Routes, Route, Navigate } from "react-router-dom";
+import { AuthProvider, useAuth } from "./AuthContext"; // Autenticação (Provedor)
+
+import PaginaInicial from "./PaginaInicial";
+import PaginaPerfil from "./PaginaPerfil";
+import PaginaConsultas from "./PaginaConsultas";
+import CadastroPsicologo from "./CadastroPsicologo";
+import CadastroUsuario from "./CadastroUsuario";
+import PaginaLogin from "./PaginaLogin"; // Último update pra ter login no bate-papo (TP4 ou TP5)
+import Navegacao from "./componentes/Navegacao";
+import Chat from "./componentes/Chat";
+
 import "./styles.css";
 
-const App = () => {
-  const [psicologos, setPsicologos] = useState(() => {
-    const psicologosSalvos = localStorage.getItem("psicologos");
-    return psicologosSalvos ? JSON.parse(psicologosSalvos) : [];
-  });
+const RotaPrivada = ({ children }) => {
+  const { user } = useAuth();
+  // Se tem usuário, mostra o filho (Chat). Se não, manda pro Login.
+  return user ? children : <Navigate to="/login" />;
+};
 
-  const [psicologoSelecionado, setPsicologoSelecionado] = useState(null);
-
+const AppContent = () => {
+  const [psicologos, setPsicologos] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [consultas, setConsultas] = useState(() => {
     const consultasSalvas = localStorage.getItem("consultas");
     return consultasSalvas ? JSON.parse(consultasSalvas) : {};
   });
 
-  const [mostrarAgendamento, setMostrarAgendamento] = useState(false);
-
   useEffect(() => {
-    localStorage.setItem("psicologos", JSON.stringify(psicologos));
-  }, [psicologos]);
+    const carregarDados = async () => {
+      try {
+        setLoading(true);
+        const response = await fetch("/psicologos.json");
+        if (!response.ok) throw new Error("Erro ao carregar dados");
+        const dados = await response.json();
+        setPsicologos(dados);
+      } catch (error) {
+        console.error(error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    carregarDados();
+  }, []);
 
   useEffect(() => {
     localStorage.setItem("consultas", JSON.stringify(consultas));
   }, [consultas]);
 
-  const aoCadastrarPsicologo = (dados) => {
-    const novoPsicologo = {
-      id: Date.now(),
-      ...dados,
-    };
-    setPsicologos([...psicologos, novoPsicologo]);
-    setPsicologoSelecionado(novoPsicologo);
-    setMostrarAgendamento(false);
-  };
-
-  const aoAgendarConsulta = (nomeCliente, horarioConsulta) => {
-    if (!psicologoSelecionado.horarios.includes(horarioConsulta)) {
-      alert("Horário indisponível.");
-      return;
-    }
-    const id = psicologoSelecionado.id;
-    const consultasDoPsicologo = consultas[id] || [];
-    const novaConsulta = { nomeCliente, horarioConsulta };
-
+  const aoAgendarConsulta = (idPsicologo, nomeCliente, horarioConsulta) => {
+    const consultasDoPsicologo = consultas[idPsicologo] || [];
     setConsultas({
       ...consultas,
-      [id]: [...consultasDoPsicologo, novaConsulta],
+      [idPsicologo]: [
+        ...consultasDoPsicologo,
+        { nomeCliente, horarioConsulta },
+      ],
     });
+    alert("Consulta agendada!");
   };
 
-  const abrirAgendamento = () => {
-    setMostrarAgendamento(true);
+  const aoCadastrarPsicologo = (novo) => {
+    setPsicologos([...psicologos, novo]);
+    alert("Psicólogo cadastrado!");
   };
 
-  const voltarParaPerfil = () => {
-    setMostrarAgendamento(false);
-  };
-
-  const selecionarPsicologo = (id) => {
-    const psic = psicologos.find((p) => p.id === id);
-    setPsicologoSelecionado(psic);
-    setMostrarAgendamento(false);
-  };
-
-  const removerPsicologo = (id) => {
-    const listaFiltrada = psicologos.filter((p) => p.id !== id);
-    setPsicologos(listaFiltrada);
-    if (psicologoSelecionado?.id === id) {
-      setPsicologoSelecionado(null);
-      setMostrarAgendamento(false);
-    }
+  const aoCadastrarUsuario = (novo) => {
+    console.log(novo);
+    alert("Usuário cadastrado!");
   };
 
   return (
     <div className="app-container">
       <h1 className="titulo-principal">MindCare</h1>
+      <Navegacao />
 
-      {!psicologoSelecionado && (
-        <>
-          <FormularioPsicologo aoCadastrarPsicologo={aoCadastrarPsicologo} />
+      <Routes>
+        <Route
+          path="/"
+          element={<PaginaInicial psicologos={psicologos} loading={loading} />}
+        />
+        <Route
+          path="/minhas-consultas"
+          element={
+            <PaginaConsultas consultas={consultas} psicologos={psicologos} />
+          }
+        />
+        <Route
+          path="/perfil/:id"
+          element={
+            <PaginaPerfil
+              psicologos={psicologos}
+              consultas={consultas}
+              aoAgendarConsulta={aoAgendarConsulta}
+            />
+          }
+        />
+        <Route
+          path="/cadastro-psicologo"
+          element={
+            <CadastroPsicologo aoCadastrarPsicologo={aoCadastrarPsicologo} />
+          }
+        />
+        <Route
+          path="/cadastro-usuario"
+          element={<CadastroUsuario aoCadastrarUsuario={aoCadastrarUsuario} />}
+        />
+        <Route path="/login" element={<PaginaLogin />} />
 
-          <h2>Psicólogos cadastrados</h2>
-          {psicologos.length === 0 && <p>Nenhum psicólogo cadastrado.</p>}
-          <ul className="lista-psicologos">
-            {psicologos.map((psic) => (
-              <li key={psic.id} className="item-psicologo">
-                <strong>{psic.nomeCompleto}</strong>
-                <div>
-                  <button onClick={() => selecionarPsicologo(psic.id)}>
-                    Ver Perfil
-                  </button>
-                  <button onClick={() => removerPsicologo(psic.id)}>
-                    Remover
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-
-      {psicologoSelecionado && !mostrarAgendamento && (
-        <>
-          <PerfilPsicologo
-            psicologo={psicologoSelecionado}
-            aoClicarAgendar={abrirAgendamento}
-          />
-          <button
-            className="botao-voltar"
-            onClick={() => {
-              setPsicologoSelecionado(null);
-              setMostrarAgendamento(false);
-            }}
-          >
-            Voltar à lista de psicólogos
-          </button>
-        </>
-      )}
-
-      {psicologoSelecionado && mostrarAgendamento && (
-        <>
-          <button className="botao-voltar" onClick={voltarParaPerfil}>
-            ← Voltar para Perfil
-          </button>
-
-          <AgendamentoConsulta
-            psicologo={psicologoSelecionado}
-            aoAgendarConsulta={aoAgendarConsulta}
-          />
-
-          <div className="consultas-agendadas">
-            <h3>Consultas Agendadas:</h3>
-            <ul>
-              {(consultas[psicologoSelecionado.id] || []).map((consulta, i) => (
-                <li key={i}>
-                  {consulta.nomeCliente} - {consulta.horarioConsulta}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </>
-      )}
+        <Route
+          path="/chat"
+          element={
+            <RotaPrivada>
+              <Chat />
+            </RotaPrivada>
+          }
+        />
+      </Routes>
     </div>
+  );
+};
+
+const App = () => {
+  return (
+    // O AuthProvider fica em volta de tudo que usa rotas ou login
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
   );
 };
 
